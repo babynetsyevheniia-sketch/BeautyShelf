@@ -1,5 +1,13 @@
 import { useState, useEffect } from 'react';
 
+const STORAGE_KEY = 'beautyshelf_cosmetics_backup';
+
+const INITIAL_COSMETICS = [
+  { id: 1, name: 'Зволожувальний крем CeraVe', category: 'Крем', date: '15.05.2027' },
+  { id: 2, name: 'Сироватка з ніацинамідом The Ordinary', category: 'Сироватка', date: '20.08.2027' },
+  { id: 3, name: 'Сонцезахисний флюїд La Roche-Posay SPF 50+', category: 'Сонцезахист', date: '10.11.2027' },
+];
+
 export function useFetch(url) {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -22,10 +30,26 @@ export function useFetch(url) {
         }
       })
       .catch((err) => {
-        if (isMounted) {
+        if (!isMounted) return;
+
+        const isProduction =
+          typeof window !== 'undefined' &&
+          window.location.hostname !== 'localhost' &&
+          window.location.hostname !== '127.0.0.1';
+
+        if (isProduction) {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) {
+            setData(JSON.parse(saved));
+          } else {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_COSMETICS));
+            setData(INITIAL_COSMETICS);
+          }
+          setError(null);
+        } else {
           setError(err.message || 'Не вдалося завантажити дані');
-          setLoading(false);
         }
+        setLoading(false);
       });
 
     return () => {
@@ -35,7 +59,11 @@ export function useFetch(url) {
 
   const addItem = async (newItem) => {
     const itemWithId = { ...newItem, id: Date.now() };
-    setData((prev) => [itemWithId, ...prev]);
+    setData((prev) => {
+      const updated = [itemWithId, ...prev];
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      return updated;
+    });
 
     try {
       await fetch(url, {
@@ -44,15 +72,19 @@ export function useFetch(url) {
         body: JSON.stringify(newItem),
       });
     } catch (err) {
-      console.log('Помилка POST запиту:', err);
+      console.log('Локальне збереження (сервер недоступний):', err);
     }
   };
 
   const deleteItem = (targetId) => {
-    setData((prev) => prev.filter((item) => String(item.id) !== String(targetId)));
+    setData((prev) => {
+      const updated = prev.filter((item) => String(item.id) !== String(targetId));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      return updated;
+    });
 
     fetch(`${url}/${targetId}`, { method: 'DELETE' }).catch((err) =>
-      console.log('Помилка DELETE запиту:', err)
+      console.log('Локальне видалення (сервер недоступний):', err)
     );
   };
 
